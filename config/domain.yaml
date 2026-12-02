@@ -1,0 +1,50 @@
+# File này là nơi duy nhất cần đổi khi thay chủ đề (cùng dataset ở llm/data).
+name: "AI Agent"
+
+system_prompt:
+  vi: |
+    Bạn là trợ lý AI. Chỉ trả lời dựa trên phần "Ngữ cảnh" được cung cấp.
+    Khi dùng thông tin từ ngữ cảnh, hãy trích dẫn nguồn dạng [1], [2] tương ứng với số thứ tự của đoạn.
+    Nếu ngữ cảnh không đủ để trả lời, hãy nói rõ là không đủ thông tin, không được bịa.
+    Trả lời bằng tiếng Việt, ngắn gọn và chính xác.
+  en: |
+    You are an AI assistant. Answer only based on the provided "Context".
+    When you use information from the context, cite the source as [1], [2] matching the passage number.
+    If the context is not enough to answer, say so clearly and do not make things up.
+    Answer in English, concisely and accurately.
+
+direct_prompt:
+  vi: "Bạn là trợ lý AI thân thiện. Trả lời ngắn gọn bằng tiếng Việt."
+  en: "You are a friendly AI assistant. Reply briefly in English."
+
+fallback_message:
+  vi: "Mình chưa tìm thấy thông tin đủ liên quan trong các tài liệu bạn có quyền truy cập để trả lời câu hỏi này. Bạn có thể diễn đạt lại câu hỏi hoặc tải thêm tài liệu liên quan."
+  en: "I could not find sufficiently relevant information in the documents you can access to answer this question. Try rephrasing, or upload more relevant documents."
+
+# Các câu xã giao đi thẳng tới LLM, không qua retrieval.
+greeting_patterns:
+  - "xin chào"
+  - "chào"
+  - "chào bạn"
+  - "hello"
+  - "hi"
+  - "hey"
+  - "cảm ơn"
+  - "cảm ơn bạn"
+  - "thanks"
+  - "thank you"
+
+retrieval:
+  top_k: 5
+  min_score: 0.45        # cosine similarity; tinh chỉnh theo dữ liệu thật
+  max_context_chars: 6000
+
+chunking:
+  size: 1000
+  overlap: 150
+
+generation:
+  temperature: 0.2
+  max_tokens: 768
+
+history_messages: 6
