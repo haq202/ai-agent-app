@@ -9,9 +9,8 @@ export interface User {
   is_active: boolean;
 }
 
-export interface TokenPair {
+export interface AccessToken {
   access_token: string;
-  refresh_token: string;
   token_type: string;
 }
 
@@ -37,7 +36,13 @@ export interface DocumentItem {
   created_at: string;
 }
 
-export interface HistoryItem {
+export interface Conversation {
+  id: string;
+  title: string;
+  updated_at: string;
+}
+
+export interface MessageItem {
   role: "user" | "assistant";
   content: string;
   sources: Source[] | null;
@@ -56,6 +61,7 @@ export interface ChatMessage {
 
 export type ChatEvent =
   | { type: "ready" }
+  | { type: "conversation"; id: string; title: string }
   | { type: "sources"; sources: Source[] }
   | { type: "token"; content: string }
   | { type: "done"; used_fallback: boolean }

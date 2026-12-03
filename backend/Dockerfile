@@ -17,4 +17,6 @@ COPY --chown=app:app app ./app
 
 USER app
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# --proxy-headers: tin X-Forwarded-Proto từ nginx để cookie biết đang chạy HTTPS qua tunnel.
+# Backend chỉ có nginx và máy local truy cập được nên cho phép mọi nguồn chuyển tiếp.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]

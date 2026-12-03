@@ -4,36 +4,65 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import ChatMessage
+from app.db.models import ChatMessage, Conversation, utcnow
 from app.db.session import SessionLocal
 from app.services import Services
 
 logger = logging.getLogger(__name__)
 
 
-async def load_history(user_id: uuid.UUID, limit: int) -> list[dict[str, str]]:
+def make_title(query: str, max_len: int = 60) -> str:
+    one_line = " ".join(query.split())
+    return one_line if len(one_line) <= max_len else one_line[: max_len - 1] + "…"
+
+
+async def load_history(
+    db: AsyncSession, conversation_id: uuid.UUID, limit: int
+) -> list[dict[str, str]]:
     if limit <= 0:
         return []
-    async with SessionLocal() as db:
-        rows = (
-            await db.scalars(
-                select(ChatMessage)
-                .where(ChatMessage.user_id == user_id)
-                .order_by(ChatMessage.id.desc())
-                .limit(limit)
-            )
-        ).all()
+    rows = (
+        await db.scalars(
+            select(ChatMessage)
+            .where(ChatMessage.conversation_id == conversation_id)
+            .order_by(ChatMessage.id.desc())
+            .limit(limit)
+        )
+    ).all()
     return [{"role": m.role, "content": m.content} for m in reversed(rows)]
 
 
 async def run_chat(
-    svc: Services, user_id: uuid.UUID, role: str, query: str
+    svc: Services,
+    user_id: uuid.UUID,
+    role: str,
+    query: str,
+    conversation_id: uuid.UUID | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
-    history = await load_history(user_id, svc.domain.history_messages)
+    new_conversation: dict[str, Any] | None = None
     async with SessionLocal() as db:
-        db.add(ChatMessage(user_id=user_id, role="user", content=query))
+        if conversation_id is None:
+            conv = Conversation(user_id=user_id, title=make_title(query))
+            db.add(conv)
+            await db.commit()
+            conversation_id = conv.id
+            new_conversation = {"type": "conversation", "id": str(conv.id), "title": conv.title}
+            history: list[dict[str, str]] = []
+        else:
+            existing = await db.get(Conversation, conversation_id)
+            if existing is None or existing.user_id != user_id:
+                yield {"type": "error", "message": "Không tìm thấy cuộc trò chuyện"}
+                return
+            history = await load_history(db, conversation_id, svc.domain.history_messages)
+        db.add(
+            ChatMessage(conversation_id=conversation_id, user_id=user_id, role="user", content=query)
+        )
         await db.commit()
+
+    if new_conversation:
+        yield new_conversation
 
     state = {"query": query, "user_role": role, "history": history}
     parts: list[str] = []
@@ -56,7 +85,14 @@ async def run_chat(
     async with SessionLocal() as db:
         db.add(
             ChatMessage(
-                user_id=user_id, role="assistant", content="".join(parts), sources=sources or None
+                conversation_id=conversation_id,
+                user_id=user_id,
+                role="assistant",
+                content="".join(parts),
+                sources=sources or None,
             )
         )
+        conv = await db.get(Conversation, conversation_id)
+        if conv is not None:
+            conv.updated_at = utcnow()
         await db.commit()

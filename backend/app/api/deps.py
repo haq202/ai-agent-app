@@ -14,12 +14,13 @@ bearer = HTTPBearer(auto_error=False)
 
 async def user_from_token(token: str, db: AsyncSession, expected_type: str = "access") -> User:
     try:
-        user_id = uuid.UUID(decode_token(token, get_settings(), expected_type))
+        sub, version = decode_token(token, get_settings(), expected_type)
+        user_id = uuid.UUID(sub)
     except ValueError as exc:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token không hợp lệ hoặc đã hết hạn") from exc
     user = await db.get(User, user_id)
-    if user is None or not user.is_active:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Tài khoản không tồn tại hoặc đã bị khóa")
+    if user is None or not user.is_active or user.token_version != version:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Phiên đăng nhập không còn hiệu lực")
     return user
 
 

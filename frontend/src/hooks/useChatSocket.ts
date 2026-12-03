@@ -63,10 +63,10 @@ export function useChatSocket(onEvent: (event: ChatEvent) => void) {
     };
   }, []);
 
-  const send = useCallback((query: string): boolean => {
+  const send = useCallback((query: string, conversationId: string | null): boolean => {
     const ws = wsRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN || !readyRef.current) return false;
-    ws.send(JSON.stringify({ type: "chat", query }));
+    ws.send(JSON.stringify({ type: "chat", query, conversation_id: conversationId }));
     return true;
   }, []);
 

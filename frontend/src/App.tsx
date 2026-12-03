@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
+import { ChangePasswordDialog } from "./components/ChangePasswordDialog";
 import { ChatPage } from "./pages/ChatPage";
 import { DocumentsPage } from "./pages/DocumentsPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -10,6 +11,7 @@ type View = "chat" | "documents" | "users";
 function Main() {
   const { user, logout } = useAuth();
   const [view, setView] = useState<View>("chat");
+  const [changingPassword, setChangingPassword] = useState(false);
   if (!user) return null;
 
   const tabs: { id: View; label: string }[] = [
@@ -39,7 +41,10 @@ function Main() {
           <span className="hidden sm:inline">
             {user.email} <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">{user.role}</span>
           </span>
-          <button type="button" onClick={logout} className="text-slate-500 hover:text-red-600">
+          <button type="button" onClick={() => setChangingPassword(true)} className="text-slate-500 hover:text-indigo-600">
+            Đổi mật khẩu
+          </button>
+          <button type="button" onClick={() => void logout()} className="text-slate-500 hover:text-red-600">
             Đăng xuất
           </button>
         </div>
@@ -53,6 +58,8 @@ function Main() {
         {view === "documents" && <DocumentsPage />}
         {view === "users" && user.role === "admin" && <UsersPage />}
       </main>
+
+      {changingPassword && <ChangePasswordDialog onClose={() => setChangingPassword(false)} />}
     </div>
   );
 }

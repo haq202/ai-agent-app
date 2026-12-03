@@ -1,6 +1,15 @@
-import type { DocumentItem, HistoryItem, Role, TokenPair, User } from "./types";
+import type {
+  AccessToken,
+  Conversation,
+  DocumentItem,
+  MessageItem,
+  Role,
+  User,
+} from "./types";
 
-const REFRESH_KEY = "refresh_token";
+// Refresh token nằm trong cookie httpOnly (trình duyệt tự gửi tới /api/auth).
+// SESSION_FLAG chỉ là gợi ý "có thể đang có phiên" để tránh gọi refresh vô ích khi chưa đăng nhập.
+const SESSION_FLAG = "has_session";
 const EXPIRY_MARGIN_MS = 30_000;
 
 let accessToken: string | null = null;
@@ -23,18 +32,14 @@ export function setSessionExpiredHandler(fn: (() => void) | null): void {
   sessionExpiredHandler = fn;
 }
 
-function storeTokens(pair: TokenPair | null): void {
-  if (pair) {
-    accessToken = pair.access_token;
-    localStorage.setItem(REFRESH_KEY, pair.refresh_token);
-  } else {
-    accessToken = null;
-    localStorage.removeItem(REFRESH_KEY);
-  }
+function setAccess(token: string | null): void {
+  accessToken = token;
+  if (token) localStorage.setItem(SESSION_FLAG, "1");
+  else localStorage.removeItem(SESSION_FLAG);
 }
 
-export function hasStoredSession(): boolean {
-  return localStorage.getItem(REFRESH_KEY) !== null;
+function hasSessionHint(): boolean {
+  return localStorage.getItem(SESSION_FLAG) === "1";
 }
 
 function tokenExpiry(token: string): number {
@@ -49,26 +54,19 @@ function tokenExpiry(token: string): number {
 
 function refreshTokens(): Promise<boolean> {
   if (refreshInFlight) return refreshInFlight;
-  const refreshToken = localStorage.getItem(REFRESH_KEY);
-  if (!refreshToken) return Promise.resolve(false);
-
   refreshInFlight = (async () => {
     try {
-      const res = await fetch("/api/auth/refresh", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refresh_token: refreshToken }),
-      });
+      const res = await fetch("/api/auth/refresh", { method: "POST" });
       if (res.status === 401 || res.status === 403) {
-        storeTokens(null);
+        setAccess(null);
         sessionExpiredHandler?.();
         return false;
       }
       if (!res.ok) return false;
-      storeTokens((await res.json()) as TokenPair);
+      setAccess(((await res.json()) as AccessToken).access_token);
       return true;
     } catch {
-      return false; // lỗi mạng: giữ nguyên phiên, thử lại sau
+      return false; // lỗi mạng: giữ nguyên, thử lại sau
     }
   })().finally(() => {
     refreshInFlight = null;
@@ -76,11 +74,12 @@ function refreshTokens(): Promise<boolean> {
   return refreshInFlight;
 }
 
-/** Trả về access token còn hạn (tự refresh nếu sắp hết hạn), hoặc null nếu chưa đăng nhập. */
+/** Access token còn hạn (tự refresh nếu sắp hết hạn), hoặc null nếu chưa đăng nhập. */
 export async function getValidAccessToken(): Promise<string | null> {
   if (accessToken && tokenExpiry(accessToken) - Date.now() > EXPIRY_MARGIN_MS) {
     return accessToken;
   }
+  if (!accessToken && !hasSessionHint()) return null;
   await refreshTokens();
   return accessToken;
 }
@@ -124,19 +123,32 @@ export async function login(email: string, password: string): Promise<void> {
     body: JSON.stringify({ email, password }),
   });
   if (!res.ok) throw new ApiError(res.status, await errorMessage(res));
-  storeTokens((await res.json()) as TokenPair);
+  setAccess(((await res.json()) as AccessToken).access_token);
 }
 
-export function logout(): void {
-  storeTokens(null);
+export async function logout(): Promise<void> {
+  try {
+    await fetch("/api/auth/logout", { method: "POST" });
+  } catch {
+    /* bỏ qua lỗi mạng, vẫn xóa phiên phía client */
+  }
+  setAccess(null);
 }
 
 export const me = () => request<User>("/api/auth/me");
 
 export async function restoreSession(): Promise<User | null> {
-  if (!hasStoredSession()) return null;
+  if (!hasSessionHint()) return null;
   if (!(await refreshTokens())) return null;
   return me();
+}
+
+export async function changePassword(current: string, next: string): Promise<void> {
+  const res = await request<AccessToken>("/api/auth/change-password", {
+    method: "POST",
+    body: JSON.stringify({ current_password: current, new_password: next }),
+  });
+  setAccess(res.access_token);
 }
 
 // ---------- Documents ----------
@@ -167,8 +179,17 @@ export const updateUser = (
   body: Partial<Pick<User, "role" | "is_active" | "full_name">>,
 ) => request<User>(`/api/users/${id}`, { method: "PATCH", body: JSON.stringify(body) });
 
-// ---------- Chat history ----------
-export const getHistory = (limit = 50) =>
-  request<HistoryItem[]>(`/api/chat/history?limit=${limit}`);
+// ---------- Conversations ----------
+export const listConversations = () => request<Conversation[]>("/api/chat/conversations");
 
-export const clearHistory = () => request<void>("/api/chat/history", { method: "DELETE" });
+export const getMessages = (id: string) =>
+  request<MessageItem[]>(`/api/chat/conversations/${id}/messages`);
+
+export const renameConversation = (id: string, title: string) =>
+  request<Conversation>(`/api/chat/conversations/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ title }),
+  });
+
+export const deleteConversation = (id: string) =>
+  request<void>(`/api/chat/conversations/${id}`, { method: "DELETE" });
