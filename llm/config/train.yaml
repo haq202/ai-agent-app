@@ -1,0 +1,28 @@
+# Cấu hình cho `mlx_lm.lora`. Đổi chủ đề/model: sửa file này + data/raw + ../config/domain.yaml
+model: "mlx-community/Meta-Llama-3.1-8B-Instruct-4bit"   # model 4-bit => QLoRA
+train: true
+fine_tune_type: lora
+data: "data/processed"
+adapter_path: "adapters"
+seed: 0
+
+# Bộ nhớ (M4 Pro 24GB). Nếu OOM: giảm batch_size, num_layers hoặc max_seq_length
+num_layers: 16
+batch_size: 2
+grad_accumulation_steps: 4
+max_seq_length: 1024
+grad_checkpoint: true
+mask_prompt: true
+
+# Lịch train. Bộ mẫu rất nhỏ nên chỉ để kiểm tra pipeline chạy được
+iters: 100
+val_batches: 1
+learning_rate: 1.0e-4
+steps_per_report: 5
+steps_per_eval: 25
+save_every: 50
+
+lora_parameters:
+  rank: 8
+  scale: 20.0
+  dropout: 0.05

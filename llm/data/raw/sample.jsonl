@@ -1,0 +1,20 @@
+{"instruction": "RAG là gì?", "response": "RAG (Retrieval-Augmented Generation) là kỹ thuật tìm các đoạn tài liệu liên quan rồi đưa vào ngữ cảnh để mô hình trả lời dựa trên đó, giúp giảm việc bịa thông tin."}
+{"instruction": "What is RAG?", "response": "RAG (Retrieval-Augmented Generation) retrieves relevant document passages and adds them to the prompt so the model answers from them, which reduces made-up information."}
+{"instruction": "Chunk là gì?", "response": "Chunk là một đoạn nhỏ được cắt ra từ tài liệu dài. Mỗi chunk được embed và lưu riêng để việc tìm kiếm chính xác hơn."}
+{"instruction": "What is a chunk?", "response": "A chunk is a small piece cut from a long document. Each chunk is embedded and stored separately so retrieval is more precise."}
+{"instruction": "Embedding dùng để làm gì?", "response": "Embedding biến văn bản thành vector số để so sánh độ gần về nghĩa. Nhờ đó hệ thống tìm được đoạn liên quan dù không trùng từ khóa."}
+{"instruction": "What is an embedding used for?", "response": "An embedding turns text into a numeric vector so that meaning can be compared. This lets the system find related passages even without exact keyword matches."}
+{"instruction": "Vì sao cần trích dẫn nguồn?", "response": "Trích dẫn nguồn giúp người dùng kiểm tra câu trả lời dựa trên tài liệu nào và tăng độ tin cậy."}
+{"instruction": "Why should answers cite sources?", "response": "Citing sources lets users verify which document an answer comes from and makes the answer more trustworthy."}
+{"instruction": "Khi không đủ thông tin thì nên làm gì?", "response": "Hãy nói rõ là chưa đủ thông tin, không đoán mò, và gợi ý người dùng bổ sung tài liệu hoặc diễn đạt lại câu hỏi."}
+{"instruction": "What should you do when information is missing?", "response": "Say clearly that there is not enough information, do not guess, and suggest uploading more documents or rephrasing the question."}
+{"instruction": "QLoRA khác LoRA ở điểm nào?", "response": "QLoRA huấn luyện adapter LoRA trên model đã được lượng tử hóa (ví dụ 4-bit), nên tiết kiệm bộ nhớ hơn nhiều so với LoRA trên model đầy đủ độ chính xác."}
+{"instruction": "How is QLoRA different from LoRA?", "response": "QLoRA trains LoRA adapters on a quantized base model (for example 4-bit), so it uses far less memory than LoRA on a full-precision model."}
+{"instruction": "Fine-tune có thay thế được RAG không?", "response": "Không hoàn toàn. Fine-tune giúp model quen văn phong và thuật ngữ, còn RAG cung cấp thông tin cập nhật và có nguồn trích dẫn. Hai cách bổ sung cho nhau."}
+{"instruction": "Can fine-tuning replace RAG?", "response": "Not entirely. Fine-tuning teaches style and terminology, while RAG supplies up-to-date facts with citations. They complement each other."}
+{"instruction": "Phân quyền tài liệu hoạt động thế nào?", "response": "Mỗi tài liệu có danh sách role được phép đọc. Khi tìm kiếm, hệ thống chỉ lấy các đoạn thuộc tài liệu mà role của người dùng được phép."}
+{"instruction": "How does document permission work?", "response": "Each document has a list of roles allowed to read it. During search, the system only returns passages from documents the user's role may access."}
+{"instruction": "Nhân viên được nghỉ phép bao nhiêu ngày?", "context": ["Nhân viên được nghỉ phép năm 12 ngày mỗi năm."], "source": "chinh_sach.txt", "response": "Nhân viên được nghỉ phép năm 12 ngày mỗi năm [1]."}
+{"instruction": "How many days of annual leave do employees get?", "context": ["Employees receive 12 days of annual leave per year."], "source": "policy.txt", "response": "Employees receive 12 days of annual leave per year [1]."}
+{"instruction": "Công ty có cho làm việc từ xa không?", "context": ["Nhân viên được nghỉ phép năm 12 ngày mỗi năm."], "source": "chinh_sach.txt", "response": "Ngữ cảnh được cung cấp không đề cập đến việc làm việc từ xa nên mình chưa đủ thông tin để trả lời."}
+{"instruction": "Does the company allow remote work?", "context": ["Employees receive 12 days of annual leave per year."], "source": "policy.txt", "response": "The provided context does not mention remote work, so I do not have enough information to answer."}
