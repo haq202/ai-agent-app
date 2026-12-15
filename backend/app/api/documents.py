@@ -47,7 +47,11 @@ def doc_out(d: Document) -> DocumentOut:
 async def list_documents(
     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ) -> list[DocumentOut]:
-    stmt = select(Document).order_by(Document.created_at.desc())
+    stmt = (
+        select(Document)
+        .where(~Document.storage_path.like("gmail:%"))
+        .order_by(Document.created_at.desc())
+    )
     if user.role != ROLE_ADMIN:
         stmt = stmt.where(Document.allowed_roles.any(user.role))
     return [doc_out(d) for d in (await db.scalars(stmt)).all()]

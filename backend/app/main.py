@@ -7,12 +7,13 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import auth, chat, documents, health, users
+from app.api import auth, chat, documents, health, integrations, users
 from app.core.domain import load_domain
 from app.core.logging import setup_logging
 from app.core.settings import get_settings
 from app.db.bootstrap import init_db
 from app.ingest.embeddings import Embedder
+from app.integrations.gmail_sync import GmailSyncService
 from app.rag.graph import RAGService
 from app.rag.llm_client import LLMClient
 from app.rag.vectorstore import VectorStore
@@ -44,6 +45,8 @@ async def lifespan(app: FastAPI):
         llm=llm,
         rag=RAGService(domain, embedder, store, llm),
     )
+    gmail_sync = GmailSyncService(settings, domain, embedder, store)
+    app.state.gmail_sync = gmail_sync
 
     # Tải sẵn embedding model ở nền để lần upload/chat đầu không bị chờ
     async def warmup() -> None:
@@ -53,9 +56,11 @@ async def lifespan(app: FastAPI):
             logger.exception("Embedding warm-up failed")
 
     warm_task = asyncio.create_task(warmup())
+    scheduler_task = asyncio.create_task(gmail_sync.scheduler_loop())
     logger.info("Backend started (domain=%s)", domain.name)
     yield
     warm_task.cancel()
+    scheduler_task.cancel()
 
 
 app = FastAPI(title="AI Agent Backend", lifespan=lifespan)
@@ -90,3 +95,4 @@ app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(documents.router)
 app.include_router(chat.router)
+app.include_router(integrations.router)

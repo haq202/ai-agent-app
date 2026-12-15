@@ -1,0 +1,26 @@
+ai-agent-app/
+├── .env.example
+├── docker-compose.yml
+├── README.md
+├── config/
+│   ├── domain.yaml            # chủ đề: system prompt, tên, ngôn ngữ, ngưỡng retrieval
+│   └── prompts/               # prompt theo chủ đề (vi/en)
+├── backend/
+│   ├── Dockerfile
+│   ├── requirements.txt
+│   └── app/
+│       ├── main.py
+│       ├── core/              # settings, logging, security (JWT), CORS
+│       ├── api/               # auth, users, documents, chat (WS + SSE), health
+│       ├── db/                # models, session, migrations
+│       ├── ingest/            # parsers, chunking, embedding, upsert vào Qdrant
+│       └── rag/               # graph.py, nodes, retriever, llm_client
+├── frontend/
+│   ├── Dockerfile
+│   ├── nginx.conf
+│   └── src/                   # login, chat streaming, upload, trích dẫn, quản lý user
+├── llm/                       # chạy native trên host (không vào Docker)
+│   ├── config/train.yaml
+│   ├── data/sample/           # dataset mẫu nhỏ
+│   └── scripts/               # prepare_data, train, fuse, eval, serve
+└── cloudflared/               # cấu hình tunnel (không chứa secret)

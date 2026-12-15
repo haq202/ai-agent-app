@@ -35,6 +35,7 @@ class VectorStore:
         allowed_roles: list[str],
         chunks: list[dict[str, Any]],  # {"text","location","chunk_index"}
         vectors: list[list[float]],
+        extra: dict[str, Any] | None = None,
     ) -> None:
         points = [
             qm.PointStruct(
@@ -47,6 +48,7 @@ class VectorStore:
                     "chunk_index": c["chunk_index"],
                     "location": c["location"],
                     "text": c["text"],
+                    **(extra or {}),
                 },
             )
             for c, vec in zip(chunks, vectors)

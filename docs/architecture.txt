@@ -1,0 +1,21 @@
+Máy khác (trình duyệt)
+        │ HTTPS
+        ▼
+Cloudflare Edge ──(tunnel)──► [cloudflared]  (Docker)
+                                    │
+                                    ▼
+                              [frontend: Nginx + React]  (Docker)
+                                    │  /api, /ws
+                                    ▼
+                              [backend: FastAPI]  (Docker)
+                          ┌─────────┼───────────────┐
+                          ▼         ▼               ▼
+                     [Postgres]  [Qdrant]    host.docker.internal:8080
+                     users/roles  vector +           │
+                     doc meta     payload ACL        ▼
+                                              [mlx_lm.server]  (HOST, native)
+                                              Llama 8B 4-bit + LoRA adapter
+
+LangGraph (trong backend):
+  route ─► retrieve(filter theo quyền) ─► grade ─┬─► generate ─► answer (+ nguồn trích dẫn)
+                                                 └─► fallback (không đủ liên quan)

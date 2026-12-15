@@ -40,3 +40,6 @@ Không cần sửa code backend hay frontend.
 - Cổng 8080 bận: tắt tiến trình cũ (`lsof -nP -iTCP:8080 -sTCP:LISTEN`).
 - Quên mật khẩu admin: xóa volume DB (`docker compose down -v` mất toàn bộ dữ liệu) hoặc đổi trực tiếp trong DB.
 - Máy Mac ngủ sẽ làm tunnel và LLM ngừng; dùng `caffeinate -d` nếu cần chạy liên tục.
+
+## Sinh khoá TOKEN_ENCRYPTION_KEY
+docker compose exec backend python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"

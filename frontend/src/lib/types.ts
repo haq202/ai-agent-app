@@ -22,6 +22,7 @@ export interface Source {
   chunk_index: number | null;
   score: number;
   snippet: string;
+  url?: string | null;
 }
 
 export interface DocumentItem {
@@ -66,3 +67,22 @@ export type ChatEvent =
   | { type: "token"; content: string }
   | { type: "done"; used_fallback: boolean }
   | { type: "error"; message: string };
+export interface GmailStatus {
+  configured: boolean;
+  connected: boolean;
+  needs_reauth: boolean;
+  last_sync_at: string | null;
+  last_sync_status: "ok" | "partial" | "error" | null;
+  last_sync_error: string | null;
+  thread_count: number;
+  query: string;
+  sync: {
+    running: boolean;
+    phase: string;
+    total: number;
+    done: number;
+    failed: number;
+    remaining: number;
+    first_error: string | null;
+  };
+}

@@ -13,6 +13,7 @@ export function SourceList({ sources, openIndex, onToggle }: Props) {
       <ul className="space-y-1">
         {sources.map((s) => {
           const open = openIndex === s.index;
+          const safeUrl = s.url && s.url.startsWith("https://") ? s.url : null;
           return (
             <li key={s.index} className="rounded-md border border-slate-200 bg-slate-50">
               <button
@@ -22,13 +23,23 @@ export function SourceList({ sources, openIndex, onToggle }: Props) {
               >
                 <span className="font-semibold text-indigo-600">[{s.index}]</span>
                 <span className="truncate text-slate-700">{s.filename}</span>
-                {s.location && <span className="shrink-0 text-slate-400">· {s.location}</span>}
+                {s.location && <span className="shrink-0 truncate text-slate-400">· {s.location}</span>}
                 <span className="ml-auto shrink-0 text-slate-400">{s.score.toFixed(2)}</span>
               </button>
               {open && (
-                <p className="whitespace-pre-wrap break-words border-t border-slate-200 px-2 py-1 text-xs text-slate-600">
-                  {s.snippet}
-                </p>
+                <div className="border-t border-slate-200 px-2 py-1">
+                  <p className="whitespace-pre-wrap break-words text-xs text-slate-600">{s.snippet}</p>
+                  {safeUrl && (
+                    <a
+                      href={safeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-1 inline-block text-xs text-indigo-600 underline"
+                    >
+                      Mở trong Gmail
+                    </a>
+                  )}
+                </div>
               )}
             </li>
           );

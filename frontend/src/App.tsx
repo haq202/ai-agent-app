@@ -1,23 +1,36 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
 import { ChangePasswordDialog } from "./components/ChangePasswordDialog";
 import { ChatPage } from "./pages/ChatPage";
 import { DocumentsPage } from "./pages/DocumentsPage";
+import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { UsersPage } from "./pages/UsersPage";
 
-type View = "chat" | "documents" | "users";
+type View = "chat" | "documents" | "integrations" | "users";
+
+const initialView = (): View =>
+  new URLSearchParams(window.location.search).get("view") === "integrations" ? "integrations" : "chat";
 
 function Main() {
   const { user, logout } = useAuth();
-  const [view, setView] = useState<View>("chat");
+  const [view, setView] = useState<View>(initialView);
   const [changingPassword, setChangingPassword] = useState(false);
+
+  // Xóa tham số ?view=...&gmail=... khỏi thanh địa chỉ sau khi đã đọc xong
+  useEffect(() => {
+    if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+
   if (!user) return null;
+  const isAdmin = user.role === "admin";
+  console.log('user', user);
+  
 
   const tabs: { id: View; label: string }[] = [
     { id: "chat", label: "Chat" },
     { id: "documents", label: "Tài liệu" },
-    ...(user.role === "admin" ? [{ id: "users" as View, label: "Người dùng" }] : []),
+    ...(isAdmin ? [{ id: "integrations" as View, label: "Tích hợp" }, { id: "users" as View, label: "Người dùng" }] : []),
   ];
 
   return (
@@ -56,7 +69,8 @@ function Main() {
           <ChatPage />
         </div>
         {view === "documents" && <DocumentsPage />}
-        {view === "users" && user.role === "admin" && <UsersPage />}
+        {view === "integrations" && isAdmin && <IntegrationsPage />}
+        {view === "users" && isAdmin && <UsersPage />}
       </main>
 
       {changingPassword && <ChangePasswordDialog onClose={() => setChangingPassword(false)} />}

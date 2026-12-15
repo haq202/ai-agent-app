@@ -5,6 +5,7 @@ import type {
   MessageItem,
   Role,
   User,
+  GmailStatus
 } from "./types";
 
 // Refresh token nằm trong cookie httpOnly (trình duyệt tự gửi tới /api/auth).
@@ -193,3 +194,14 @@ export const renameConversation = (id: string, title: string) =>
 
 export const deleteConversation = (id: string) =>
   request<void>(`/api/chat/conversations/${id}`, { method: "DELETE" });
+
+// ---------- Gmail ----------
+export const gmailStatus = () => request<GmailStatus>("/api/integrations/gmail/status");
+
+export const gmailConnect = () =>
+  request<{ authorization_url: string }>("/api/integrations/gmail/connect", { method: "POST" });
+
+export const gmailSync = () =>
+  request<{ started: boolean }>("/api/integrations/gmail/sync", { method: "POST" });
+
+export const gmailDisconnect = () => request<void>("/api/integrations/gmail", { method: "DELETE" });

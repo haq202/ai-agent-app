@@ -33,6 +33,13 @@ class Settings(BaseSettings):
     max_upload_mb: int = 25
     domain_config_path: str = "/app/config/domain.yaml"
 
+    # Gmail MCP
+    gmail_mcp_client_id: str | None = None
+    gmail_mcp_client_secret: str | None = None
+    google_redirect_uri: str = "http://localhost:3000/api/integrations/gmail/callback"
+    token_encryption_key: str | None = None
+    gmail_sync_config_path: str = "/app/config/gmail_sync.yaml"
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

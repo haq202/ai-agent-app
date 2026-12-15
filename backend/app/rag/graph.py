@@ -77,6 +77,7 @@ class RAGService:
                         "chunk_index": d.get("chunk_index"),
                         "score": round(float(d["score"]), 4),
                         "snippet": d["text"][:300],
+                        "url": d.get("url"),
                     }
                     for i, d in enumerate(relevant)
                 ],
