@@ -30,7 +30,9 @@ export function useChatSocket(onEvent: (event: ChatEvent) => void) {
       }
 
       const proto = window.location.protocol === "https:" ? "wss" : "ws";
-      const ws = new WebSocket(`${proto}://${window.location.host}/api/chat/ws`);
+      const ws = new WebSocket(
+        `${proto}://${window.location.host}/api/chat/ws`,
+      );
       wsRef.current = ws;
 
       ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token }));
@@ -63,12 +65,27 @@ export function useChatSocket(onEvent: (event: ChatEvent) => void) {
     };
   }, []);
 
-  const send = useCallback((query: string, conversationId: string | null): boolean => {
-    const ws = wsRef.current;
-    if (!ws || ws.readyState !== WebSocket.OPEN || !readyRef.current) return false;
-    ws.send(JSON.stringify({ type: "chat", query, conversation_id: conversationId }));
-    return true;
-  }, []);
+  const send = useCallback(
+    (
+      query: string,
+      conversationId: string | null,
+      editMessageId: number | null = null,
+    ): boolean => {
+      const ws = wsRef.current;
+      if (!ws || ws.readyState !== WebSocket.OPEN || !readyRef.current)
+        return false;
+      ws.send(
+        JSON.stringify({
+          type: "chat",
+          query,
+          conversation_id: conversationId,
+          edit_message_id: editMessageId,
+        }),
+      );
+      return true;
+    },
+    [],
+  );
 
   return { status, send };
 }

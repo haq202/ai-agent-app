@@ -3,7 +3,7 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ChatMessage, Conversation, utcnow
@@ -40,10 +40,15 @@ async def run_chat(
     role: str,
     query: str,
     conversation_id: uuid.UUID | None = None,
+    edit_message_id: int | None = None,
 ) -> AsyncIterator[dict[str, Any]]:
+    """edit_message_id: sửa một câu hỏi cũ. Câu đó và mọi tin phía sau bị xóa rồi hỏi lại."""
     new_conversation: dict[str, Any] | None = None
     async with SessionLocal() as db:
         if conversation_id is None:
+            if edit_message_id is not None:
+                yield {"type": "error", "message": "Không thể sửa tin nhắn khi chưa có cuộc trò chuyện"}
+                return
             conv = Conversation(user_id=user_id, title=make_title(query))
             db.add(conv)
             await db.commit()
@@ -55,14 +60,34 @@ async def run_chat(
             if existing is None or existing.user_id != user_id:
                 yield {"type": "error", "message": "Không tìm thấy cuộc trò chuyện"}
                 return
+            if edit_message_id is not None:
+                target = await db.get(ChatMessage, edit_message_id)
+                if (
+                    target is None
+                    or target.conversation_id != conversation_id
+                    or target.user_id != user_id
+                    or target.role != "user"
+                ):
+                    yield {"type": "error", "message": "Không tìm thấy câu hỏi cần sửa"}
+                    return
+                await db.execute(
+                    delete(ChatMessage).where(
+                        ChatMessage.conversation_id == conversation_id,
+                        ChatMessage.id >= edit_message_id,
+                    )
+                )
+                await db.commit()
             history = await load_history(db, conversation_id, svc.domain.history_messages)
-        db.add(
-            ChatMessage(conversation_id=conversation_id, user_id=user_id, role="user", content=query)
+        user_msg = ChatMessage(
+            conversation_id=conversation_id, user_id=user_id, role="user", content=query
         )
+        db.add(user_msg)
         await db.commit()
+        user_message_id = user_msg.id
 
     if new_conversation:
         yield new_conversation
+    yield {"type": "user_saved", "id": user_message_id}
 
     state = {"query": query, "user_role": role, "history": history}
     parts: list[str] = []
@@ -78,21 +103,22 @@ async def run_chat(
         logger.exception("Chat pipeline failed")
         yield {
             "type": "error",
-            "message": "Không thể xử lý yêu cầu (kiểm tra LLM server, Qdrant hoặc embedding).",
+            "message": "Dạ, tôi chưa xử lý được yêu cầu này. Bạn vui lòng kiểm tra LLM server, Qdrant rồi thử lại ạ.",
         }
         return
 
     async with SessionLocal() as db:
-        db.add(
-            ChatMessage(
-                conversation_id=conversation_id,
-                user_id=user_id,
-                role="assistant",
-                content="".join(parts),
-                sources=sources or None,
-            )
+        assistant_msg = ChatMessage(
+            conversation_id=conversation_id,
+            user_id=user_id,
+            role="assistant",
+            content="".join(parts),
+            sources=sources or None,
         )
+        db.add(assistant_msg)
         conv = await db.get(Conversation, conversation_id)
         if conv is not None:
             conv.updated_at = utcnow()
         await db.commit()
+        assistant_message_id = assistant_msg.id
+    yield {"type": "assistant_saved", "id": assistant_message_id}

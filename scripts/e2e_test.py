@@ -37,7 +37,7 @@ REFUND_Q = "Khách hàng được hoàn tiền trong bao nhiêu ngày?"
 SECRET_Q = "Khi hệ thống ngừng hoạt động thì liên hệ ai?"
 CSV_Q = "Bút gel xanh giá bao nhiêu?"
 HTML_Q = "Cửa hàng mở cửa lúc mấy giờ?"
-OUT_OF_SCOPE_Q = "Thủ đô của nước Pháp là gì?"
+OUT_OF_SCOPE_Q = "Mã số hợp đồng của dự án Phoenix là bao nhiêu?"
 
 
 class E2E:
@@ -81,9 +81,10 @@ class E2E:
 
     @staticmethod
     def sources_of(events: list[dict]) -> list[dict] | None:
+        """Các đoạn được chọn sau bước truy xuất (không phụ thuộc việc model có trích dẫn hay không)."""
         for e in events:
-            if e["type"] == "sources":
-                return e["sources"]
+            if e["type"] == "retrieval":
+                return e["selected"]
         return None
 
     @staticmethod
@@ -328,13 +329,13 @@ class E2E:
         )
 
     def t_conversations(self) -> None:
-        ev1 = self.ws_chat(self.admin_token, "Thủ đô của Nhật Bản là gì?")
+        ev1 = self.ws_chat(self.admin_token, "Giá trị hợp đồng dự án Phoenix là bao nhiêu?")
         conv = next((e for e in ev1 if e["type"] == "conversation"), None)
         assert conv, "Thiếu sự kiện conversation ở tin nhắn đầu"
         cid = conv["id"]
         if not self.final_of(ev1).get("used_fallback"):
             raise Skip("Câu hỏi không rơi vào fallback nên cần LLM; bỏ qua phần kiểm lịch sử")
-        ev2 = self.ws_chat(self.admin_token, "Còn thủ đô của Đức?", conversation_id=cid)
+        ev2 = self.ws_chat(self.admin_token, "Thời hạn của hợp đồng đó là bao lâu?", conversation_id=cid)
         assert not any(e["type"] == "conversation" for e in ev2), "Tin nhắn thứ hai không được tạo hội thoại mới"
         listed = [c["id"] for c in self.admin.get("/api/chat/conversations", headers=h(self.admin_token)).json()]
         assert cid in listed, "Hội thoại không có trong danh sách"

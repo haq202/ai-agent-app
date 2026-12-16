@@ -11,6 +11,7 @@ const newId = () => `m${Date.now().toString(36)}${(idCounter++).toString(36)}`;
 const toChatMessages = (items: MessageItem[]): ChatMessage[] =>
   items.map((m, i) => ({
     id: `h${i}`,
+    dbId: m.id,
     role: m.role,
     content: m.content,
     sources: m.sources ?? undefined,
@@ -30,7 +31,8 @@ export function ChatPage() {
   const [streaming, setStreaming] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const currentIdRef = useRef<string>("");
+  const assistantIdRef = useRef<string>(""); // id (phía giao diện) của câu trả lời đang stream
+  const userIdRef = useRef<string>(""); // id (phía giao diện) của câu hỏi vừa gửi
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const refreshConversations = useCallback(async () => {
@@ -47,19 +49,34 @@ export function ChatPage() {
         setActiveId(event.id);
         return;
       }
-      const id = currentIdRef.current;
+      if (event.type === "user_saved") {
+        const userId = userIdRef.current;
+        setMessages((prev) => prev.map((m) => (m.id === userId ? { ...m, dbId: event.id } : m)));
+        return;
+      }
+      const assistantId = assistantIdRef.current;
       setMessages((prev) =>
         prev.map((m) => {
-          if (m.id !== id) return m;
+          if (m.id !== assistantId) return m;
           switch (event.type) {
+            case "status":
+              return m.content ? m : { ...m, status: event.text };
             case "sources":
               return { ...m, sources: event.sources };
             case "token":
-              return { ...m, content: m.content + event.content };
+              return { ...m, content: m.content + event.content, status: undefined };
+            case "assistant_saved":
+              return { ...m, dbId: event.id };
             case "done":
-              return { ...m, streaming: false, usedFallback: event.used_fallback };
+              return { ...m, streaming: false, usedFallback: event.used_fallback, status: undefined };
             case "error":
-              return { ...m, streaming: false, error: true, content: m.content || event.message };
+              return {
+                ...m,
+                streaming: false,
+                error: true,
+                status: undefined,
+                content: m.content || event.message,
+              };
             default:
               return m;
           }
@@ -101,7 +118,7 @@ export function ChatPage() {
     if (status !== "ready" && streaming) {
       setMessages((prev) =>
         prev.map((m) =>
-          m.id === currentIdRef.current
+          m.id === assistantIdRef.current
             ? { ...m, streaming: false, error: true, content: m.content || "Mất kết nối với máy chủ." }
             : m,
         ),
@@ -114,23 +131,44 @@ export function ChatPage() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
+  /** Gửi một lượt hỏi. `base` là các tin nhắn được giữ lại phía trước. */
+  const startTurn = (query: string, base: ChatMessage[], editMessageId: number | null): boolean => {
+    const assistantId = newId();
+    const userId = newId();
+    assistantIdRef.current = assistantId;
+    userIdRef.current = userId;
+    if (!send(query, activeId, editMessageId)) {
+      setNotice("Chưa kết nối tới máy chủ, vui lòng chờ giây lát rồi thử lại.");
+      return false;
+    }
+    setNotice(null);
+    setMessages([
+      ...base,
+      { id: userId, role: "user", content: query },
+      { id: assistantId, role: "assistant", content: "", streaming: true },
+    ]);
+    setStreaming(true);
+    return true;
+  };
+
   const submit = () => {
     const query = input.trim();
     if (!query || streaming) return;
-    const assistantId = newId();
-    currentIdRef.current = assistantId;
-    if (!send(query, activeId)) {
-      setNotice("Chưa kết nối tới máy chủ, vui lòng chờ giây lát rồi thử lại.");
+    if (startTurn(query, messages, null)) setInput("");
+  };
+
+  const editQuestion = (message: ChatMessage, newText: string) => {
+    if (streaming || message.dbId === undefined) return;
+    const index = messages.findIndex((m) => m.id === message.id);
+    if (index === -1) return;
+    const hasLater = index < messages.length - 1;
+    if (
+      hasLater &&
+      !window.confirm("Các tin nhắn phía sau câu hỏi này sẽ bị xóa và câu trả lời sẽ được tạo lại. Tiếp tục?")
+    ) {
       return;
     }
-    setNotice(null);
-    setMessages((prev) => [
-      ...prev,
-      { id: newId(), role: "user", content: query },
-      { id: assistantId, role: "assistant", content: "", streaming: true },
-    ]);
-    setInput("");
-    setStreaming(true);
+    startTurn(newText, messages.slice(0, index), message.dbId);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -228,7 +266,12 @@ export function ChatPage() {
             </p>
           )}
           {messages.map((m) => (
-            <MessageBubble key={m.id} message={m} />
+            <MessageBubble
+              key={m.id}
+              message={m}
+              canEdit={!streaming && m.role === "user" && m.dbId !== undefined}
+              onEdit={editQuestion}
+            />
           ))}
           <div ref={bottomRef} />
         </div>

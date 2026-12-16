@@ -33,6 +33,7 @@ class SyncConfig:
     max_threads_listed: int = 1000
     max_threads_per_run: int = 100
     max_messages_per_thread: int = 30
+    fetch_concurrency: int = 3
     max_chars_per_message: int = 6000
     allowed_roles: tuple[str, ...] = (ROLE_ADMIN,)
 
@@ -52,6 +53,7 @@ def load_sync_config(path: str) -> SyncConfig:
         max_messages_per_thread=int(raw.get("max_messages_per_thread", defaults.max_messages_per_thread)),
         max_chars_per_message=int(raw.get("max_chars_per_message", defaults.max_chars_per_message)),
         allowed_roles=tuple(raw.get("allowed_roles", defaults.allowed_roles)),
+        fetch_concurrency=max(1, min(8, int(raw.get("fetch_concurrency", defaults.fetch_concurrency)))),
     )
 
 
@@ -209,6 +211,12 @@ class GmailSyncService:
         self._access = (token, expiry)
         return token
 
+    def _record_failure(self, exc: BaseException) -> None:
+        self.progress.failed += 1
+        if self.progress.first_error is None:
+            self.progress.first_error = f"{type(exc).__name__}: {str(exc)[:200]}"
+        logger.warning("Lỗi đồng bộ một thread: %s", type(exc).__name__)
+
     async def _sync(self) -> None:
         cred = await self._credential()
         if cred is None:
@@ -249,29 +257,85 @@ class GmailSyncService:
             self.progress.remaining = len(changed) - len(batch)
             self.progress.phase = "Đang xử lý thư"
 
-            # 3) Tải, chunk, embed, lưu
-            for cand in batch:
-                try:
-                    await self._ingest_thread(session, cand, admin_id)
-                except ReauthRequired:
-                    raise
-                except Exception as exc:  # noqa: BLE001
-                    self.progress.failed += 1
-                    self.progress.first_error = self.progress.first_error or f"{type(exc).__name__}: {str(exc)[:200]}"
-                    logger.warning("Lỗi đồng bộ thread %s: %s", cand["id"], type(exc).__name__)
-                self.progress.done += 1
+            await self._process(session, batch, admin_id)
 
-    async def _ingest_thread(self, session: Any, cand: dict[str, Any], admin_id: uuid.UUID) -> None:
-        thread_id = cand["id"]
-        data = await call_tool(session, "get_thread", {"threadId": thread_id, "messageFormat": "PLAIN_TEXT"})
+    async def _process(self, session: Any, batch: list[dict[str, Any]], admin_id: uuid.UUID) -> None:
+        """Tải thread song song, embed gộp theo nhóm rồi lưu lần lượt."""
+        semaphore = asyncio.Semaphore(self.cfg.fetch_concurrency)
+
+        async def fetch(cand: dict[str, Any]) -> dict[str, Any]:
+            async with semaphore:
+                return await call_tool(
+                    session, "get_thread", {"threadId": cand["id"], "messageFormat": "PLAIN_TEXT"}
+                )
+
+        group_size = max(1, self.cfg.fetch_concurrency * 2)
+        for start in range(0, len(batch), group_size):
+            group = batch[start : start + group_size]
+            t0 = time.perf_counter()
+            results = await asyncio.gather(*(fetch(c) for c in group), return_exceptions=True)
+            fetch_s = time.perf_counter() - t0
+
+            prepared: list[tuple[dict[str, Any], list[dict[str, Any]], str, str | None]] = []
+            for cand, res in zip(group, results):
+                if isinstance(res, ReauthRequired):
+                    raise res
+                if isinstance(res, BaseException):
+                    self._record_failure(res)
+                    self.progress.done += 1
+                    continue
+                try:
+                    chunks, title, view_url = self._prepare(cand, res)
+                except Exception as exc:  # noqa: BLE001
+                    self._record_failure(exc)
+                    self.progress.done += 1
+                    continue
+                if chunks:
+                    prepared.append((cand, chunks, title, view_url))
+                else:
+                    self.progress.done += 1
+            if not prepared:
+                continue
+
+            t1 = time.perf_counter()
+            texts = [c["text"] for _, chunks, _, _ in prepared for c in chunks]
+            vectors = await self.embedder.aembed(texts)
+            embed_s = time.perf_counter() - t1
+
+            t2 = time.perf_counter()
+            offset = 0
+            for cand, chunks, title, view_url in prepared:
+                vecs = vectors[offset : offset + len(chunks)]
+                offset += len(chunks)
+                try:
+                    await self._store(cand, admin_id, chunks, vecs, title, view_url)
+                except Exception as exc:  # noqa: BLE001
+                    self._record_failure(exc)
+                self.progress.done += 1
+            logger.info(
+                "Gmail sync: nhóm %d thread | tải %.1fs | embed %.1fs (%d chunk) | lưu %.1fs",
+                len(group), fetch_s, embed_s, len(texts), time.perf_counter() - t2,
+            )
+
+    def _prepare(
+        self, cand: dict[str, Any], data: dict[str, Any]
+    ) -> tuple[list[dict[str, Any]], str, str | None]:
         messages = extract_messages(data)
         chunks, subject = build_chunks(messages, self.cfg, self.domain.chunk_size, self.domain.chunk_overlap)
-        if not chunks:
-            return
-        vectors = await self.embedder.aembed([c["text"] for c in chunks])
-        title = (subject or "(không có chủ đề)")[:500]
-        roles = sorted(set(self.cfg.allowed_roles) | {ROLE_ADMIN})
         view_url = cand.get("view_url") or next((m.get("viewUrl") for m in messages if m.get("viewUrl")), None)
+        return chunks, (subject or "(không có chủ đề)")[:500], view_url
+
+    async def _store(
+        self,
+        cand: dict[str, Any],
+        admin_id: uuid.UUID,
+        chunks: list[dict[str, Any]],
+        vectors: list[list[float]],
+        title: str,
+        view_url: str | None,
+    ) -> None:
+        thread_id = cand["id"]
+        roles = sorted(set(self.cfg.allowed_roles) | {ROLE_ADMIN})
         extra: dict[str, Any] = {"source": "gmail"}
         if view_url:
             extra["url"] = view_url
@@ -317,7 +381,7 @@ class GmailSyncService:
             row.last_internal_ms = cand["last_ms"]
             row.updated_at = utcnow()
             await db.commit()
-
+    
     # ---------- ngắt kết nối ----------
     async def disconnect(self) -> None:
         async with SessionLocal() as db:

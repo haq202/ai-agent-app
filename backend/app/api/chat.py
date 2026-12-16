@@ -21,6 +21,7 @@ MAX_QUERY_CHARS = 2000
 class ChatRequest(BaseModel):
     query: str = Field(min_length=1, max_length=MAX_QUERY_CHARS)
     conversation_id: uuid.UUID | None = None
+    edit_message_id: int | None = None
 
 
 class ConversationOut(BaseModel):
@@ -51,7 +52,9 @@ async def chat_sse(body: ChatRequest, request: Request, user: User = Depends(get
     svc = request.app.state.services
 
     async def gen():
-        async for event in run_chat(svc, user.id, user.role, body.query.strip(), body.conversation_id):
+        async for event in run_chat(
+            svc, user.id, user.role, body.query.strip(), body.conversation_id, body.edit_message_id
+        ):
             yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         yield "data: [DONE]\n\n"
 
@@ -96,7 +99,13 @@ async def chat_ws(ws: WebSocket) -> None:
             except ValueError:
                 await ws.send_json({"type": "error", "message": "conversation_id không hợp lệ"})
                 continue
-            async for event in run_chat(svc, user_id, role, query, conversation_id):
+            raw_edit = msg.get("edit_message_id")
+            try:
+                edit_message_id = int(raw_edit) if raw_edit is not None else None
+            except (TypeError, ValueError):
+                await ws.send_json({"type": "error", "message": "edit_message_id không hợp lệ"})
+                continue
+            async for event in run_chat(svc, user_id, role, query, conversation_id, edit_message_id):
                 await ws.send_json(event)
     except WebSocketDisconnect:
         return
@@ -164,6 +173,12 @@ async def conversation_messages(
         )
     ).all()
     return [
-        {"role": m.role, "content": m.content, "sources": m.sources, "created_at": m.created_at}
+        {
+            "id": m.id,
+            "role": m.role,
+            "content": m.content,
+            "sources": m.sources,
+            "created_at": m.created_at,
+        }
         for m in reversed(rows)
     ]

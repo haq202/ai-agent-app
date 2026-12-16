@@ -5,7 +5,8 @@ import type { GmailStatus } from "../lib/types";
 const REASON_TEXT: Record<string, string> = {
   denied: "Bạn đã từ chối cấp quyền.",
   state: "Phiên kết nối không hợp lệ hoặc đã hết hạn, hãy thử lại.",
-  token: "Google không trả refresh token. Hãy thu hồi quyền cũ của ứng dụng rồi kết nối lại.",
+  token:
+    "Google không trả refresh token. Hãy thu hồi quyền cũ của ứng dụng rồi kết nối lại.",
   scope: "Quyền được cấp không đủ (cần gmail.readonly).",
   key: "TOKEN_ENCRYPTION_KEY không hợp lệ. Sinh khóa mới bằng Fernet.generate_key(), đặt vào .env rồi chạy docker compose up -d --force-recreate backend.",
   network: "Backend không kết nối được tới Google. Kiểm tra mạng của Docker.",
@@ -28,8 +29,13 @@ function reasonText(reason: string): string {
 function readBanner(): { ok: boolean; text: string } | null {
   const params = new URLSearchParams(window.location.search);
   const result = params.get("gmail");
-  if (result === "connected") return { ok: true, text: "Đã kết nối Gmail. Bấm “Đồng bộ ngay” để bắt đầu." };
-  if (result === "error") return { ok: false, text: reasonText(params.get("reason") ?? "") };
+  if (result === "connected")
+    return {
+      ok: true,
+      text: "Đã kết nối Gmail. Bấm “Đồng bộ ngay” để bắt đầu.",
+    };
+  if (result === "error")
+    return { ok: false, text: reasonText(params.get("reason") ?? "") };
   return null;
 }
 
@@ -55,8 +61,18 @@ export function IntegrationsPage() {
   const running = status?.sync.running ?? false;
   useEffect(() => {
     if (!running) return;
-    const timer = window.setInterval(() => void load(), 2000);
-    return () => window.clearInterval(timer);
+    // Hỏi thưa dần (3s, tăng tới 10s) và tạm dừng khi tab bị ẩn để giảm số request
+    let delay = 3000;
+    let timer: number | undefined;
+    const tick = async () => {
+      if (!document.hidden) {
+        await load();
+        delay = Math.min(delay + 1000, 10000);
+      }
+      timer = window.setTimeout(() => void tick(), delay);
+    };
+    timer = window.setTimeout(() => void tick(), delay);
+    return () => window.clearTimeout(timer);
   }, [running, load]);
 
   const onLocalhost = window.location.hostname === "localhost";
@@ -104,28 +120,38 @@ export function IntegrationsPage() {
   };
 
   const sync = status?.sync;
-  const percent = sync && sync.total > 0 ? Math.round((sync.done / sync.total) * 100) : 0;
+  const percent =
+    sync && sync.total > 0 ? Math.round((sync.done / sync.total) * 100) : 0;
   const btn = "rounded-md px-4 py-2 text-sm font-medium disabled:opacity-50";
 
   return (
     <div className="mx-auto h-full max-w-3xl space-y-4 overflow-y-auto p-4">
       {banner && (
-        <p className={`rounded-md px-3 py-2 text-sm ${banner.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>
+        <p
+          className={`rounded-md px-3 py-2 text-sm ${banner.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}
+        >
           {banner.text}
         </p>
       )}
-      {error && <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {error && (
+        <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
+        </p>
+      )}
 
       <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-        <h2 className="text-lg font-semibold text-slate-800">Gmail (chỉ đọc)</h2>
+        <h2 className="text-lg font-semibold text-slate-800">
+          Gmail (chỉ đọc)
+        </h2>
         <p className="text-sm text-slate-500">
-          Thư được đồng bộ vào kho tri thức để hỏi đáp có trích dẫn. Chỉ admin xem được nội dung thư (có thể đổi trong
-          config/gmail_sync.yaml).
+          Thư được đồng bộ vào kho tri thức để hỏi đáp có trích dẫn. Chỉ admin
+          xem được nội dung thư (có thể đổi trong config/gmail_sync.yaml).
         </p>
 
         {status && !status.configured && (
           <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            Chưa cấu hình GMAIL_MCP_CLIENT_ID, GMAIL_MCP_CLIENT_SECRET hoặc TOKEN_ENCRYPTION_KEY trong .env.
+            Chưa cấu hình GMAIL_MCP_CLIENT_ID, GMAIL_MCP_CLIENT_SECRET hoặc
+            TOKEN_ENCRYPTION_KEY trong .env.
           </p>
         )}
 
@@ -141,8 +167,8 @@ export function IntegrationsPage() {
             </button>
             {!onLocalhost && (
               <p className="text-xs text-amber-700">
-                Chỉ kết nối được khi mở ứng dụng tại http://localhost:3000 trên máy chạy hệ thống (do redirect URI của
-                Google).
+                Chỉ kết nối được khi mở ứng dụng tại http://localhost:3000 trên
+                máy chạy hệ thống (do redirect URI của Google).
               </p>
             )}
           </>
@@ -160,7 +186,9 @@ export function IntegrationsPage() {
               <dd className="text-slate-800">{status.thread_count}</dd>
               <dt className="text-slate-500">Lần đồng bộ gần nhất</dt>
               <dd className="text-slate-800">
-                {status.last_sync_at ? new Date(status.last_sync_at).toLocaleString("vi-VN") : "Chưa có"}
+                {status.last_sync_at
+                  ? new Date(status.last_sync_at).toLocaleString("vi-VN")
+                  : "Chưa có"}
               </dd>
               <dt className="text-slate-500">Kết quả</dt>
               <dd className="text-slate-800">
@@ -170,10 +198,14 @@ export function IntegrationsPage() {
                 {!status.last_sync_status && "—"}
               </dd>
               <dt className="text-slate-500">Truy vấn</dt>
-              <dd className="break-all font-mono text-xs text-slate-700">{status.query}</dd>
+              <dd className="break-all font-mono text-xs text-slate-700">
+                {status.query}
+              </dd>
             </dl>
             {status.last_sync_error && (
-              <p className="break-words rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">{status.last_sync_error}</p>
+              <p className="break-words rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
+                {status.last_sync_error}
+              </p>
             )}
 
             {sync?.running && (
@@ -183,18 +215,23 @@ export function IntegrationsPage() {
                   {sync.total > 0 && ` (${sync.done}/${sync.total})`}
                 </div>
                 <div className="h-2 overflow-hidden rounded bg-slate-200">
-                  <div className="h-2 bg-indigo-600 transition-all" style={{ width: `${percent}%` }} />
+                  <div
+                    className="h-2 bg-indigo-600 transition-all"
+                    style={{ width: `${percent}%` }}
+                  />
                 </div>
               </div>
             )}
             {!sync?.running && sync && sync.remaining > 0 && (
               <p className="text-xs text-slate-500">
-                Còn {sync.remaining} thread chưa xử lý, sẽ làm tiếp ở lần đồng bộ sau.
+                Còn {sync.remaining} thread chưa xử lý, sẽ làm tiếp ở lần đồng
+                bộ sau.
               </p>
             )}
             {!sync?.running && sync && sync.failed > 0 && (
               <p className="text-xs text-red-600">
-                {sync.failed} thread lỗi{sync.first_error ? `: ${sync.first_error}` : ""}
+                {sync.failed} thread lỗi
+                {sync.first_error ? `: ${sync.first_error}` : ""}
               </p>
             )}
 

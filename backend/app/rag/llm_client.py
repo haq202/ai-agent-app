@@ -27,6 +27,19 @@ class LLMClient:
             if delta:
                 yield delta
 
+    async def complete(
+        self, messages: list[dict[str, str]], temperature: float = 0.0, max_tokens: int = 256
+    ) -> str:
+        """Gọi không stream, dùng cho các bước ngắn như phân tích câu hỏi và chọn đoạn."""
+        resp = await self._client.chat.completions.create(
+            model=self.model,
+            messages=messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            stream=False,
+        )
+        return (resp.choices[0].message.content or "").strip()
+
     async def ping(self) -> bool:
         try:
             async with httpx.AsyncClient(timeout=3) as c:

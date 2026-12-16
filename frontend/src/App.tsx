@@ -24,8 +24,6 @@ function Main() {
 
   if (!user) return null;
   const isAdmin = user.role === "admin";
-  console.log('user', user);
-  
 
   const tabs: { id: View; label: string }[] = [
     { id: "chat", label: "Chat" },

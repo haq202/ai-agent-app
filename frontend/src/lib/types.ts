@@ -44,6 +44,7 @@ export interface Conversation {
 }
 
 export interface MessageItem {
+  id: number;
   role: "user" | "assistant";
   content: string;
   sources: Source[] | null;
@@ -58,13 +59,19 @@ export interface ChatMessage {
   usedFallback?: boolean;
   error?: boolean;
   streaming?: boolean;
+  dbId?: number;
+  status?: string;
 }
 
 export type ChatEvent =
   | { type: "ready" }
   | { type: "conversation"; id: string; title: string }
+  | { type: "status"; text: string }
+  | { type: "retrieval"; candidates: number }
   | { type: "sources"; sources: Source[] }
   | { type: "token"; content: string }
+  | { type: "user_saved"; id: number }
+  | { type: "assistant_saved"; id: number }
   | { type: "done"; used_fallback: boolean }
   | { type: "error"; message: string };
 export interface GmailStatus {

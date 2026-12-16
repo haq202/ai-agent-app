@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Hỏi agent qua WebSocket, in nguồn kèm điểm và câu trả lời (không cần mở giao diện).
+"""Hỏi agent qua WebSocket, in bảng điểm các đoạn ứng viên và câu trả lời.
 
-  python3 scripts/ask.py "SOTATEK đã phản hồi hồ sơ của tôi chưa?"
+  python3 scripts/ask.py "câu hỏi"
+  python3 scripts/ask.py "câu hỏi" --titles     # in thêm tiêu đề (chỉ xem trên máy bạn, đừng dán nơi khác)
 
 Mỗi lần chạy tạo một cuộc trò chuyện mới trong danh sách của admin (xóa được ở tab Chat).
 """
@@ -10,12 +11,14 @@ import getpass
 import json
 import os
 import sys
+import urllib.error
 import urllib.request
 
 import websockets
 
 BASE = os.environ.get("E2E_BASE_URL", "http://localhost:3000")
 EMAIL = os.environ.get("E2E_ADMIN_EMAIL", "admin@example.com")
+SHOW_TITLES = "--titles" in sys.argv
 
 
 def login(password: str) -> str:
@@ -25,8 +28,15 @@ def login(password: str) -> str:
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        return json.load(resp)["access_token"]
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return json.load(resp)["access_token"]
+    except urllib.error.HTTPError as exc:
+        try:
+            detail = json.load(exc).get("detail", "")
+        except Exception:  # noqa: BLE001
+            detail = ""
+        sys.exit(f"Đăng nhập thất bại (HTTP {exc.code}): {detail}")
 
 
 async def ask(token: str, query: str) -> None:
@@ -40,23 +50,31 @@ async def ask(token: str, query: str) -> None:
         answer: list[str] = []
         while True:
             event = json.loads(await asyncio.wait_for(ws.recv(), 240))
-            if event["type"] == "sources":
-                print(f"Nguồn ({len(event['sources'])}):")
-                for s in event["sources"]:
-                    print(f"  [{s['index']}] điểm {s['score']:.2f} | {s['filename'][:60]} | {s['location'][:50]}")
-            elif event["type"] == "token":
+            kind = event["type"]
+            if kind == "status":
+                print(f"... {event['text']}")
+            elif kind == "retrieval":
+                print(f"Truy xuất: {event['candidates']} ứng viên (sau lọc điểm sàn và trùng lặp):")
+                for p in event.get("pool", []):
+                    mark = "CHỌN" if p["picked"] else "bỏ  "
+                    title = f" | {p['title']}" if SHOW_TITLES else ""
+                    print(f"  #{p['rank']} điểm {p['score']:.2f} | {p['doc']}:{p['chunk']} | {mark}{title}")
+            elif kind == "token":
                 answer.append(event["content"])
-            elif event["type"] in ("done", "error"):
+            elif kind == "sources":
+                print(f"Nguồn hiển thị cho người dùng: {[s['index'] for s in event['sources']]}")
+            elif kind in ("done", "error"):
                 print("\nTrả lời:", "".join(answer) or event.get("message"))
                 print("fallback:", event.get("used_fallback"))
                 return
 
 
 def main() -> None:
-    if len(sys.argv) < 2:
-        sys.exit('Dùng: python3 scripts/ask.py "câu hỏi"')
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if not args:
+        sys.exit('Dùng: python3 scripts/ask.py "câu hỏi" [--titles]')
     password = os.environ.get("E2E_ADMIN_PASSWORD") or getpass.getpass(f"Mật khẩu của {EMAIL}: ")
-    asyncio.run(ask(login(password), sys.argv[1]))
+    asyncio.run(ask(login(password), args[0]))
 
 
 if __name__ == "__main__":

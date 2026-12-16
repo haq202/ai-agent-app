@@ -1,9 +1,10 @@
 # Cấu hình đồng bộ Gmail vào RAG (chỉ đọc). Sửa xong chạy: docker compose restart backend
 query: "in:inbox -category:promotions -category:social -in:spam newer_than:90d"
 auto_sync: true
-interval_minutes: 60          # tối thiểu 5
-max_threads_listed: 1000      # số thread tối đa liệt kê mỗi lần
-max_threads_per_run: 100      # số thread tải và embed mỗi lần chạy; phần còn lại làm ở lần sau
+interval_minutes: 60 # tối thiểu 5
+max_threads_listed: 1000 # số thread tối đa liệt kê mỗi lần
+max_threads_per_run: 100 # số thread tải và embed mỗi lần chạy; phần còn lại làm ở lần sau
 max_messages_per_thread: 30
 max_chars_per_message: 6000
-allowed_roles: ["admin"]      # role được xem thư trong kết quả RAG (admin luôn có)
+allowed_roles: ["admin"] # role được xem thư trong kết quả RAG (admin luôn có)
+fetch_concurrency: 3 # số thread tải song song từ Gmail (1-8). Đặt 1 nếu gặp lỗi lạ khi đồng bộ
