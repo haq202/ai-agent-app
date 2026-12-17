@@ -5,7 +5,7 @@ import type {
   MessageItem,
   Role,
   User,
-  GmailStatus
+  GmailStatus,
 } from "./types";
 
 // Refresh token nằm trong cookie httpOnly (trình duyệt tự gửi tới /api/auth).
@@ -91,7 +91,10 @@ async function errorMessage(res: Response): Promise<string> {
     const detail = data?.detail;
     if (typeof detail === "string") return detail;
     if (Array.isArray(detail)) {
-      const msg = detail.map((d) => d?.msg ?? "").filter(Boolean).join("; ");
+      const msg = detail
+        .map((d) => d?.msg ?? "")
+        .filter(Boolean)
+        .join("; ");
       if (msg) return msg;
     }
   } catch {
@@ -100,7 +103,11 @@ async function errorMessage(res: Response): Promise<string> {
   return res.statusText || `HTTP ${res.status}`;
 }
 
-async function request<T>(path: string, init: RequestInit = {}, canRetry = true): Promise<T> {
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  canRetry = true,
+): Promise<T> {
   const token = await getValidAccessToken();
   const headers = new Headers(init.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
@@ -144,7 +151,10 @@ export async function restoreSession(): Promise<User | null> {
   return me();
 }
 
-export async function changePassword(current: string, next: string): Promise<void> {
+export async function changePassword(
+  current: string,
+  next: string,
+): Promise<void> {
   const res = await request<AccessToken>("/api/auth/change-password", {
     method: "POST",
     body: JSON.stringify({ current_password: current, new_password: next }),
@@ -155,11 +165,17 @@ export async function changePassword(current: string, next: string): Promise<voi
 // ---------- Documents ----------
 export const listDocuments = () => request<DocumentItem[]>("/api/documents");
 
-export function uploadDocument(file: File, roles: Role[]): Promise<DocumentItem> {
+export function uploadDocument(
+  file: File,
+  roles: Role[],
+): Promise<DocumentItem> {
   const form = new FormData();
   form.append("file", file);
   form.append("allowed_roles", roles.join(","));
-  return request<DocumentItem>("/api/documents", { method: "POST", body: form });
+  return request<DocumentItem>("/api/documents", {
+    method: "POST",
+    body: form,
+  });
 }
 
 export const deleteDocument = (id: string) =>
@@ -173,15 +189,21 @@ export const createUser = (body: {
   password: string;
   full_name: string;
   role: Role;
-}) => request<User>("/api/users", { method: "POST", body: JSON.stringify(body) });
+}) =>
+  request<User>("/api/users", { method: "POST", body: JSON.stringify(body) });
 
 export const updateUser = (
   id: string,
   body: Partial<Pick<User, "role" | "is_active" | "full_name">>,
-) => request<User>(`/api/users/${id}`, { method: "PATCH", body: JSON.stringify(body) });
+) =>
+  request<User>(`/api/users/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
 
 // ---------- Conversations ----------
-export const listConversations = () => request<Conversation[]>("/api/chat/conversations");
+export const listConversations = () =>
+  request<Conversation[]>("/api/chat/conversations");
 
 export const getMessages = (id: string) =>
   request<MessageItem[]>(`/api/chat/conversations/${id}/messages`);
@@ -196,12 +218,23 @@ export const deleteConversation = (id: string) =>
   request<void>(`/api/chat/conversations/${id}`, { method: "DELETE" });
 
 // ---------- Gmail ----------
-export const gmailStatus = () => request<GmailStatus>("/api/integrations/gmail/status");
+export const gmailStatus = () =>
+  request<GmailStatus>("/api/integrations/gmail/status");
 
 export const gmailConnect = () =>
-  request<{ authorization_url: string }>("/api/integrations/gmail/connect", { method: "POST" });
+  request<{ authorization_url: string }>("/api/integrations/gmail/connect", {
+    method: "POST",
+  });
 
 export const gmailSync = () =>
-  request<{ started: boolean }>("/api/integrations/gmail/sync", { method: "POST" });
+  request<{ started: boolean }>("/api/integrations/gmail/sync", {
+    method: "POST",
+  });
 
-export const gmailDisconnect = () => request<void>("/api/integrations/gmail", { method: "DELETE" });
+export const gmailDisconnect = () =>
+  request<void>("/api/integrations/gmail", { method: "DELETE" });
+
+export const gmailResync = () =>
+  request<{ started: boolean }>("/api/integrations/gmail/resync", {
+    method: "POST",
+  });

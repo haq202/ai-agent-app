@@ -1,9 +1,20 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import * as api from "../lib/api";
 import { useChatSocket } from "../hooks/useChatSocket";
 import { ConversationSidebar } from "../components/ConversationSidebar";
 import { MessageBubble } from "../components/MessageBubble";
-import type { ChatEvent, ChatMessage, Conversation, MessageItem } from "../lib/types";
+import type {
+  ChatEvent,
+  ChatMessage,
+  Conversation,
+  MessageItem,
+} from "../lib/types";
 
 let idCounter = 0;
 const newId = () => `m${Date.now().toString(36)}${(idCounter++).toString(36)}`;
@@ -51,7 +62,9 @@ export function ChatPage() {
       }
       if (event.type === "user_saved") {
         const userId = userIdRef.current;
-        setMessages((prev) => prev.map((m) => (m.id === userId ? { ...m, dbId: event.id } : m)));
+        setMessages((prev) =>
+          prev.map((m) => (m.id === userId ? { ...m, dbId: event.id } : m)),
+        );
         return;
       }
       const assistantId = assistantIdRef.current;
@@ -64,11 +77,20 @@ export function ChatPage() {
             case "sources":
               return { ...m, sources: event.sources };
             case "token":
-              return { ...m, content: m.content + event.content, status: undefined };
+              return {
+                ...m,
+                content: m.content + event.content,
+                status: undefined,
+              };
             case "assistant_saved":
               return { ...m, dbId: event.id };
             case "done":
-              return { ...m, streaming: false, usedFallback: event.used_fallback, status: undefined };
+              return {
+                ...m,
+                streaming: false,
+                usedFallback: event.used_fallback,
+                status: undefined,
+              };
             case "error":
               return {
                 ...m,
@@ -77,6 +99,8 @@ export function ChatPage() {
                 status: undefined,
                 content: m.content || event.message,
               };
+            case "answer_fix":
+              return { ...m, content: event.content };
             default:
               return m;
           }
@@ -101,7 +125,9 @@ export function ChatPage() {
         if (list.length > 0) {
           const items = await api.getMessages(list[0].id);
           if (cancelled) return;
-          setMessages((prev) => (prev.length > 0 ? prev : toChatMessages(items)));
+          setMessages((prev) =>
+            prev.length > 0 ? prev : toChatMessages(items),
+          );
           setActiveId((prev) => prev ?? list[0].id);
         }
       } catch (e) {
@@ -119,7 +145,12 @@ export function ChatPage() {
       setMessages((prev) =>
         prev.map((m) =>
           m.id === assistantIdRef.current
-            ? { ...m, streaming: false, error: true, content: m.content || "Mất kết nối với máy chủ." }
+            ? {
+                ...m,
+                streaming: false,
+                error: true,
+                content: m.content || "Mất kết nối với máy chủ.",
+              }
             : m,
         ),
       );
@@ -132,7 +163,11 @@ export function ChatPage() {
   }, [messages]);
 
   /** Gửi một lượt hỏi. `base` là các tin nhắn được giữ lại phía trước. */
-  const startTurn = (query: string, base: ChatMessage[], editMessageId: number | null): boolean => {
+  const startTurn = (
+    query: string,
+    base: ChatMessage[],
+    editMessageId: number | null,
+  ): boolean => {
     const assistantId = newId();
     const userId = newId();
     assistantIdRef.current = assistantId;
@@ -164,7 +199,9 @@ export function ChatPage() {
     const hasLater = index < messages.length - 1;
     if (
       hasLater &&
-      !window.confirm("Các tin nhắn phía sau câu hỏi này sẽ bị xóa và câu trả lời sẽ được tạo lại. Tiếp tục?")
+      !window.confirm(
+        "Các tin nhắn phía sau câu hỏi này sẽ bị xóa và câu trả lời sẽ được tạo lại. Tiếp tục?",
+      )
     ) {
       return;
     }
@@ -204,11 +241,15 @@ export function ChatPage() {
   };
 
   const renameConversation = async (c: Conversation) => {
-    const title = window.prompt("Tên mới cho cuộc trò chuyện:", c.title)?.trim();
+    const title = window
+      .prompt("Tên mới cho cuộc trò chuyện:", c.title)
+      ?.trim();
     if (!title || title === c.title) return;
     try {
       const updated = await api.renameConversation(c.id, title);
-      setConversations((prev) => prev.map((x) => (x.id === c.id ? updated : x)));
+      setConversations((prev) =>
+        prev.map((x) => (x.id === c.id ? updated : x)),
+      );
     } catch (e) {
       setNotice(api.errorText(e));
     }

@@ -106,6 +106,16 @@ async def gmail_sync_now(request: Request, _: User = Depends(admin_only)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Đang đồng bộ")
     return {"started": True}
 
+@router.post("/resync", status_code=status.HTTP_202_ACCEPTED)
+async def gmail_resync(request: Request, _: User = Depends(admin_only)):
+    """Xóa thư đã đồng bộ và tải lại từ đầu (giữ nguyên kết nối Gmail)."""
+    svc = request.app.state.gmail_sync
+    if not await svc.is_connected():
+        raise HTTPException(status.HTTP_409_CONFLICT, "Chưa kết nối Gmail hoặc cần kết nối lại")
+    if not svc.start_background(full=True):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Đang đồng bộ")
+    return {"started": True}
+
 
 @router.delete("", status_code=status.HTTP_204_NO_CONTENT)
 async def gmail_disconnect(request: Request, _: User = Depends(admin_only)) -> None:

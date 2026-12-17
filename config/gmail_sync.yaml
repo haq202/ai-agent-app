@@ -8,3 +8,4 @@ max_messages_per_thread: 30
 max_chars_per_message: 6000
 allowed_roles: ["admin"] # role được xem thư trong kết quả RAG (admin luôn có)
 fetch_concurrency: 3 # số thread tải song song từ Gmail (1-8). Đặt 1 nếu gặp lỗi lạ khi đồng bộ
+auto_continue: true # tự chạy các lượt liên tiếp cho đến khi hết thư cần xử lý (mỗi lượt tối đa max_threads_per_run)

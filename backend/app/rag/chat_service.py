@@ -98,6 +98,8 @@ async def run_chat(
                 parts.append(event["content"])
             elif event.get("type") == "sources":
                 sources = event["sources"]
+            elif event.get("type") == "answer_fix":
+                parts = [event["content"]]  # lưu bản đã dọn (xóa dòng lặp, [n] không có thật)
             yield event
     except Exception:  # noqa: BLE001
         logger.exception("Chat pipeline failed")

@@ -100,6 +100,25 @@ export function IntegrationsPage() {
     }
   };
 
+  const resync = async () => {
+    if (
+      !window.confirm(
+        "Đồng bộ lại toàn bộ sẽ xóa thư đã đồng bộ và tải lại từ đầu (mất vài phút đến vài chục phút). Tiếp tục?",
+      )
+    ) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.gmailResync();
+      await load();
+    } catch (e) {
+      setError(api.errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const disconnect = async () => {
     if (
       !window.confirm(
@@ -243,6 +262,14 @@ export function IntegrationsPage() {
                 className={`${btn} bg-indigo-600 text-white hover:bg-indigo-700`}
               >
                 Đồng bộ ngay
+              </button>
+              <button
+                type="button"
+                onClick={() => void resync()}
+                disabled={busy || running || status.needs_reauth}
+                className={`${btn} border border-slate-300 text-slate-700 hover:bg-slate-50`}
+              >
+                Đồng bộ lại toàn bộ
               </button>
               {status.needs_reauth && (
                 <button

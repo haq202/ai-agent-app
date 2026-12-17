@@ -19,3 +19,10 @@ def decrypt(token: str) -> str:
         return _fernet().decrypt(token.encode()).decode()
     except InvalidToken as exc:
         raise RuntimeError("Không giải mã được token (TOKEN_ENCRYPTION_KEY đã bị đổi?)") from exc
+
+def key_is_valid() -> bool:
+    try:
+        _fernet()
+        return True
+    except (RuntimeError, ValueError):
+        return False

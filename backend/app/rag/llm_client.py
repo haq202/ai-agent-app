@@ -20,12 +20,15 @@ class LLMClient:
             max_tokens=max_tokens,
             stream=True,
         )
-        async for chunk in stream:
-            if not chunk.choices:
-                continue
-            delta = chunk.choices[0].delta.content
-            if delta:
-                yield delta
+        try:
+            async for chunk in stream:
+                if not chunk.choices:
+                    continue
+                delta = chunk.choices[0].delta.content
+                if delta:
+                    yield delta
+        finally:
+            await stream.close()  # đóng kết nối khi ta dừng sớm (phát hiện lặp)
 
     async def complete(
         self, messages: list[dict[str, str]], temperature: float = 0.0, max_tokens: int = 256

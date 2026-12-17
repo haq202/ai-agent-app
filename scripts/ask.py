@@ -54,6 +54,7 @@ async def ask(token: str, query: str) -> None:
             if kind == "status":
                 print(f"... {event['text']}")
             elif kind == "retrieval":
+                print(f"Chế độ: {event.get('mode')} | khoảng thời gian: {event.get('scope') or '-'}")
                 print(f"Truy xuất: {event['candidates']} ứng viên (sau lọc điểm sàn và trùng lặp):")
                 for p in event.get("pool", []):
                     mark = "CHỌN" if p["picked"] else "bỏ  "

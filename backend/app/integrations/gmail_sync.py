@@ -4,6 +4,7 @@ import re
 import time
 import uuid
 from dataclasses import asdict, dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -18,23 +19,26 @@ from app.db.session import SessionLocal
 from app.ingest.chunking import split_text
 from app.ingest.embeddings import Embedder
 from app.integrations.gmail_auth import ReauthRequired, refresh_access_token, revoke_token
-from app.integrations.gmail_mcp import GmailToolError, call_tool, extract_messages, open_session
-from app.integrations.vault import decrypt
+from app.integrations.gmail_mcp import call_tool, extract_messages, open_session
+from app.integrations.vault import decrypt, key_is_valid
 from app.rag.vectorstore import VectorStore
 
 logger = logging.getLogger(__name__)
+
+MAX_ROUNDS = 60  # số lượt tối đa trong một lần chạy (mỗi lượt xử lý tối đa max_threads_per_run thread)
 
 
 @dataclass(frozen=True)
 class SyncConfig:
     query: str = "in:inbox -category:promotions -category:social -in:spam newer_than:90d"
     auto_sync: bool = True
+    auto_continue: bool = True
     interval_minutes: int = 60
     max_threads_listed: int = 1000
     max_threads_per_run: int = 100
     max_messages_per_thread: int = 30
-    fetch_concurrency: int = 3
     max_chars_per_message: int = 6000
+    fetch_concurrency: int = 3
     allowed_roles: tuple[str, ...] = (ROLE_ADMIN,)
 
 
@@ -43,17 +47,18 @@ def load_sync_config(path: str) -> SyncConfig:
     if not p.exists():
         return SyncConfig()
     raw = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
-    defaults = SyncConfig()
+    d = SyncConfig()
     return SyncConfig(
-        query=str(raw.get("query", defaults.query)),
-        auto_sync=bool(raw.get("auto_sync", defaults.auto_sync)),
-        interval_minutes=max(5, int(raw.get("interval_minutes", defaults.interval_minutes))),
-        max_threads_listed=int(raw.get("max_threads_listed", defaults.max_threads_listed)),
-        max_threads_per_run=int(raw.get("max_threads_per_run", defaults.max_threads_per_run)),
-        max_messages_per_thread=int(raw.get("max_messages_per_thread", defaults.max_messages_per_thread)),
-        max_chars_per_message=int(raw.get("max_chars_per_message", defaults.max_chars_per_message)),
-        allowed_roles=tuple(raw.get("allowed_roles", defaults.allowed_roles)),
-        fetch_concurrency=max(1, min(8, int(raw.get("fetch_concurrency", defaults.fetch_concurrency)))),
+        query=str(raw.get("query", d.query)),
+        auto_sync=bool(raw.get("auto_sync", d.auto_sync)),
+        auto_continue=bool(raw.get("auto_continue", d.auto_continue)),
+        interval_minutes=max(5, int(raw.get("interval_minutes", d.interval_minutes))),
+        max_threads_listed=int(raw.get("max_threads_listed", d.max_threads_listed)),
+        max_threads_per_run=int(raw.get("max_threads_per_run", d.max_threads_per_run)),
+        max_messages_per_thread=int(raw.get("max_messages_per_thread", d.max_messages_per_thread)),
+        max_chars_per_message=int(raw.get("max_chars_per_message", d.max_chars_per_message)),
+        fetch_concurrency=max(1, min(8, int(raw.get("fetch_concurrency", d.fetch_concurrency)))),
+        allowed_roles=tuple(raw.get("allowed_roles", d.allowed_roles)),
     )
 
 
@@ -91,6 +96,19 @@ def thread_stats(thread: dict[str, Any]) -> tuple[int, int]:
     return count, last
 
 
+def message_ms(m: dict[str, Any]) -> int | None:
+    """Thời điểm của một thư (mili giây UTC): ưu tiên internalDate, không có thì đọc trường date (ISO)."""
+    try:
+        if m.get("internalDate"):
+            return int(m["internalDate"])
+    except (TypeError, ValueError):
+        pass
+    try:
+        return int(datetime.fromisoformat(str(m.get("date") or "").replace("Z", "+00:00")).timestamp() * 1000)
+    except ValueError:
+        return None
+
+
 def build_chunks(
     messages: list[dict[str, Any]], cfg: SyncConfig, chunk_size: int, overlap: int
 ) -> tuple[list[dict[str, Any]], str]:
@@ -107,10 +125,13 @@ def build_chunks(
             continue
         text = f"Từ: {sender}\nĐến: {to}\nNgày: {date}\nChủ đề: {msg_subject}\n\n{body}"
         location = " · ".join(p for p in (date, sender) if p)
+        date_ms = message_ms(m)
         for i, part in enumerate(split_text(text, chunk_size, overlap)):
             if i > 0 and msg_subject:
                 part = f"Chủ đề: {msg_subject}\n{part}"
-            chunks.append({"text": part, "location": location, "chunk_index": len(chunks)})
+            chunks.append(
+                {"text": part, "location": location, "chunk_index": len(chunks), "date_ms": date_ms}
+            )
     return chunks, subject
 
 
@@ -144,7 +165,7 @@ class GmailSyncService:
             count = await db.scalar(select(func.count()).select_from(EmailThread))
         s = self.settings
         return {
-            "configured": bool(s.gmail_mcp_client_id and s.gmail_mcp_client_secret and s.token_encryption_key),
+            "configured": bool(s.gmail_mcp_client_id and s.gmail_mcp_client_secret and key_is_valid()),
             "connected": cred is not None,
             "needs_reauth": bool(cred and cred.needs_reauth),
             "last_sync_at": cred.last_sync_at.isoformat() if cred and cred.last_sync_at else None,
@@ -156,11 +177,11 @@ class GmailSyncService:
         }
 
     # ---------- chạy đồng bộ ----------
-    def start_background(self) -> bool:
+    def start_background(self, full: bool = False) -> bool:
         if self.progress.running or self.lock.locked():
             return False
         self.progress = SyncProgress(running=True, phase="Đang khởi động")
-        self._task = asyncio.create_task(self.run())
+        self._task = asyncio.create_task(self.run(full=full))
         return True
 
     async def scheduler_loop(self) -> None:
@@ -173,12 +194,29 @@ class GmailSyncService:
                 logger.exception("Lỗi trong vòng đồng bộ định kỳ")
             await asyncio.sleep(self.cfg.interval_minutes * 60)
 
-    async def run(self) -> None:
+    async def run(self, full: bool = False) -> None:
+        """full=True: xóa toàn bộ thư đã đồng bộ rồi tải lại từ đầu (dùng khi đổi cách lưu dữ liệu)."""
         async with self.lock:
             self.progress = SyncProgress(running=True, phase="Đang kết nối Gmail")
             status, error, reauth = "ok", None, False
             try:
-                await self._sync()
+                if full:
+                    self.progress.phase = "Đang xóa dữ liệu cũ"
+                    await self._wipe_threads()
+                rounds = 0
+                while True:
+                    rounds += 1
+                    self.progress.done = 0
+                    failed_before = self.progress.failed
+                    await self._sync()
+                    ok_in_round = self.progress.done - (self.progress.failed - failed_before)
+                    if (
+                        not self.cfg.auto_continue
+                        or self.progress.remaining <= 0
+                        or ok_in_round <= 0
+                        or rounds >= MAX_ROUNDS
+                    ):
+                        break
                 if self.progress.failed:
                     status, error = "partial", self.progress.first_error
             except ReauthRequired:
@@ -381,19 +419,26 @@ class GmailSyncService:
             row.last_internal_ms = cand["last_ms"]
             row.updated_at = utcnow()
             await db.commit()
-    
-    # ---------- ngắt kết nối ----------
+
+    # ---------- xóa dữ liệu và ngắt kết nối ----------
+    async def _wipe_threads(self) -> None:
+        """Xóa toàn bộ thư đã đồng bộ (vector và bản ghi), giữ nguyên kết nối Gmail."""
+        async with SessionLocal() as db:
+            doc_ids = (await db.scalars(select(EmailThread.document_id))).all()
+        for doc_id in doc_ids:
+            await self.store.delete_document(str(doc_id))
+        async with SessionLocal() as db:
+            await db.execute(delete(Document).where(Document.storage_path.like("gmail:%")))
+            await db.commit()
+
     async def disconnect(self) -> None:
         async with SessionLocal() as db:
             cred = await db.scalar(select(OAuthCredential).where(OAuthCredential.provider == "gmail"))
             if cred is None:
                 return
             enc = cred.refresh_token_enc
-            doc_ids = (await db.scalars(select(EmailThread.document_id))).all()
-        for doc_id in doc_ids:
-            await self.store.delete_document(str(doc_id))
+        await self._wipe_threads()
         async with SessionLocal() as db:
-            await db.execute(delete(Document).where(Document.storage_path.like("gmail:%")))
             await db.execute(delete(OAuthCredential).where(OAuthCredential.provider == "gmail"))
             await db.commit()
         self.reset_token_cache()

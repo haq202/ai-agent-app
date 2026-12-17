@@ -19,6 +19,8 @@ from app.rag.llm_client import LLMClient
 from app.rag.vectorstore import VectorStore
 from app.services import Services
 
+from app.rag.stats import corpus_stats
+
 settings = get_settings()
 setup_logging(settings.log_level)
 logger = logging.getLogger("app")
@@ -43,7 +45,7 @@ async def lifespan(app: FastAPI):
         embedder=embedder,
         store=store,
         llm=llm,
-        rag=RAGService(domain, embedder, store, llm),
+        rag=RAGService(domain, embedder, store, llm, stats_provider=corpus_stats),
     )
     gmail_sync = GmailSyncService(settings, domain, embedder, store)
     app.state.gmail_sync = gmail_sync

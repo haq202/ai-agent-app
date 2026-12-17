@@ -73,7 +73,8 @@ export type ChatEvent =
   | { type: "user_saved"; id: number }
   | { type: "assistant_saved"; id: number }
   | { type: "done"; used_fallback: boolean }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+  | { type: "answer_fix"; content: string };
 export interface GmailStatus {
   configured: boolean;
   connected: boolean;
